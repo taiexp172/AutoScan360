@@ -13,18 +13,22 @@ python app.py
 
 Abrí `http://127.0.0.1:5001`.
 
-## Uso por otros usuarios sin login
+## Modo recomendado: usuarios sin login
 
 Por defecto, los usuarios no tienen que conectar ni autorizar su cuenta de MercadoLibre.
-La app usa un token configurado en el servidor y descarta los resultados después de mostrarlos.
+La app usa tu integración de MercadoLibre desde el servidor, renueva el acceso con `MERCADOLIBRE_REFRESH_TOKEN` y descarta los resultados después de mostrarlos.
 
 Variables necesarias:
 
-- `MERCADOLIBRE_ACCESS_TOKEN`: token usado por el backend para consultar la API oficial.
+- `MERCADOLIBRE_CLIENT_ID`: App ID de tu aplicación de MercadoLibre.
+- `MERCADOLIBRE_CLIENT_SECRET`: Client Secret de tu aplicación.
+- `MERCADOLIBRE_REFRESH_TOKEN`: token de renovación generado una vez con tu cuenta.
 - `FLASK_SECRET_KEY`: clave larga y aleatoria para firmar la sesión.
 - `SESSION_COOKIE_SECURE`: usá `true` en Vercel/HTTPS.
 
 No subas estos valores a GitHub. Cargalos como variables de entorno en Vercel.
+
+El `MERCADOLIBRE_REFRESH_TOKEN` se genera una sola vez autorizando tu propia cuenta de MercadoLibre. Los usuarios finales no tienen que hacer ese paso.
 
 ## OAuth por usuario opcional
 
@@ -42,10 +46,12 @@ En ese modo, MercadoLibre mostrará una pantalla de permisos al usuario.
 1. Subí este proyecto a GitHub.
 2. Importalo desde Vercel.
 3. Configurá las variables de entorno:
-   - `MERCADOLIBRE_ACCESS_TOKEN`
+   - `MERCADOLIBRE_CLIENT_ID`
+   - `MERCADOLIBRE_CLIENT_SECRET`
+   - `MERCADOLIBRE_REFRESH_TOKEN`
    - `FLASK_SECRET_KEY`
    - `SESSION_COOKIE_SECURE=true`
-4. Deploy.
+4. Hacé redeploy si el proyecto ya estaba desplegado.
 
 La app usa `vercel.json` para servir Flask con `@vercel/python`.
 

@@ -63,7 +63,39 @@ def oauth_is_configured():
 
 
 def server_token_configured():
-    return bool(os.getenv("MERCADOLIBRE_ACCESS_TOKEN", "").strip())
+    return bool(
+        os.getenv("MERCADOLIBRE_REFRESH_TOKEN", "").strip()
+        and os.getenv("MERCADOLIBRE_CLIENT_ID", "").strip()
+        and os.getenv("MERCADOLIBRE_CLIENT_SECRET", "").strip()
+    ) or bool(os.getenv("MERCADOLIBRE_ACCESS_TOKEN", "").strip())
+
+
+def refresh_server_access_token():
+    refresh_token = os.getenv("MERCADOLIBRE_REFRESH_TOKEN", "").strip()
+    config = oauth_config()
+    if not refresh_token or not config["client_id"] or not config["client_secret"]:
+        return None
+
+    response = requests.post(
+        MELI_TOKEN_URL,
+        data={
+            "grant_type": "refresh_token",
+            "client_id": config["client_id"],
+            "client_secret": config["client_secret"],
+            "refresh_token": refresh_token,
+        },
+        timeout=DEFAULT_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json().get("access_token")
+
+
+def server_access_token():
+    try:
+        refreshed_token = refresh_server_access_token()
+    except requests.RequestException:
+        refreshed_token = None
+    return refreshed_token or os.getenv("MERCADOLIBRE_ACCESS_TOKEN", "").strip() or None
 
 
 def callback_url():
@@ -374,7 +406,7 @@ def search():
         if user_oauth_enabled():
             access_token = current_meli_token() or os.getenv("MERCADOLIBRE_ACCESS_TOKEN")
         else:
-            access_token = os.getenv("MERCADOLIBRE_ACCESS_TOKEN")
+            access_token = server_access_token()
 
         if not year.isdigit() or len(year) != 4:
             return jsonify({"error": "Ingresá un año válido de 4 dígitos."}), 400
@@ -385,7 +417,8 @@ def search():
                 {
                     "error": (
                         "La API de MercadoLibre no está configurada. "
-                        "Agregá MERCADOLIBRE_ACCESS_TOKEN en las variables de entorno."
+                        "Agregá MERCADOLIBRE_CLIENT_ID, MERCADOLIBRE_CLIENT_SECRET "
+                        "y MERCADOLIBRE_REFRESH_TOKEN en las variables de entorno."
                     )
                 }
             ), 500

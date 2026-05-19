@@ -79,7 +79,8 @@
         </div>
         {% elif not server_token_configured %}
         <div class="alert alert-warning">
-            Configurá <strong>MERCADOLIBRE_ACCESS_TOKEN</strong> en el servidor para consultar la API sin pedir permisos a usuarios.
+            Configurá <strong>MERCADOLIBRE_CLIENT_ID</strong>, <strong>MERCADOLIBRE_CLIENT_SECRET</strong>
+            y <strong>MERCADOLIBRE_REFRESH_TOKEN</strong> en el servidor para consultar la API sin pedir permisos a usuarios.
         </div>
         {% else %}
         <div class="alert alert-light border">
