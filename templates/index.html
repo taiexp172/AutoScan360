@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AutoAPI MercadoLibre</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f4f6f8;
+        }
+        .app-shell {
+            max-width: 1120px;
+            margin: 28px auto;
+        }
+        .panel {
+            background: #fff;
+            border: 1px solid #dfe4ea;
+            border-radius: 8px;
+            padding: 20px;
+        }
+        .metric {
+            border: 1px solid #dfe4ea;
+            border-radius: 8px;
+            padding: 14px;
+            background: #fbfcfd;
+            min-height: 88px;
+        }
+        .metric span {
+            display: block;
+            color: #667085;
+            font-size: .86rem;
+        }
+        .metric strong {
+            display: block;
+            margin-top: 6px;
+            font-size: 1.05rem;
+        }
+        .table a {
+            text-decoration: none;
+        }
+        .auth-actions {
+            min-width: 220px;
+            text-align: right;
+        }
+    </style>
+</head>
+<body>
+    <main class="app-shell px-3">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <div>
+                <h1 class="h3 mb-1">AutoAPI MercadoLibre</h1>
+                <p class="text-secondary mb-0">Busca publicaciones de autos usando la API oficial de MercadoLibre Argentina, sin scraping.</p>
+            </div>
+            <div class="auth-actions">
+                {% if is_connected %}
+                    <div class="small text-secondary mb-1">Conectado{% if user_name %}: {{ user_name }}{% endif %}</div>
+                    <a class="btn btn-outline-secondary btn-sm" href="/auth/logout">Salir</a>
+                {% elif auth_configured %}
+                    <a class="btn btn-success" href="/auth/start">Conectar con MercadoLibre</a>
+                {% else %}
+                    <span class="badge text-bg-warning">OAuth sin configurar</span>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if not auth_configured %}
+        <div class="alert alert-warning">
+            Configurá <strong>MERCADOLIBRE_CLIENT_ID</strong>, <strong>MERCADOLIBRE_CLIENT_SECRET</strong>,
+            <strong>MERCADOLIBRE_REDIRECT_URI</strong> y <strong>FLASK_SECRET_KEY</strong> para usar OAuth en producción.
+        </div>
+        {% elif not is_connected %}
+        <div class="alert alert-info">
+            Para buscar publicaciones, conectá tu cuenta de MercadoLibre. Cada usuario autoriza su propia sesión.
+        </div>
+        {% endif %}
+
+        <section class="panel mb-3">
+            <form id="searchForm" class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label" for="marca">Marca</label>
+                    <input id="marca" type="text" class="form-control" name="marca" placeholder="Toyota" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="modelo">Modelo</label>
+                    <input id="modelo" type="text" class="form-control" name="modelo" placeholder="Corolla" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="anio">Año</label>
+                    <input id="anio" type="number" class="form-control" name="anio" min="1900" max="2100" placeholder="2018" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="cotizacion_dolar">Cotización USD</label>
+                    <input id="cotizacion_dolar" type="number" step="0.01" min="1" class="form-control" name="cotizacion_dolar" placeholder="1200" required>
+                </div>
+                <div class="col-md-2 d-grid align-items-end">
+                    <button id="searchButton" type="submit" class="btn btn-primary" {% if auth_configured and not is_connected %}disabled{% endif %}>Buscar</button>
+                </div>
+            </form>
+        </section>
+
+        <div id="message"></div>
+        <section id="results" class="d-none">
+            <div class="panel mb-3">
+                <h2 class="h5 mb-3">Métricas estadísticas</h2>
+                <div id="stats" class="row g-3"></div>
+            </div>
+
+            <div class="panel mb-3">
+                <h2 class="h5 mb-3">Calcular porcentaje</h2>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label" for="statType">Base</label>
+                        <select id="statType" class="form-select">
+                            <option value="mean">Promedio</option>
+                            <option value="median">Mediana</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="percentageInput">Porcentaje</label>
+                        <input id="percentageInput" type="number" min="0" step="0.01" class="form-control" placeholder="50">
+                    </div>
+                    <div class="col-md-2 d-grid">
+                        <button id="calcPercentage" class="btn btn-secondary" type="button">Calcular</button>
+                    </div>
+                </div>
+                <div id="percentageResult" class="mt-3"></div>
+            </div>
+
+            <div class="panel">
+                <h2 class="h5 mb-3">Listado</h2>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Precio ARS</th>
+                                <th>Precio original</th>
+                                <th>Título</th>
+                                <th>Ubicación</th>
+                                <th>Publicación</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rows"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let currentStats = null;
+
+        const formatCurrency = (value) => '$ ' + Number(value).toLocaleString('es-AR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+
+        const formatNumber = (value) => Number(value).toLocaleString('es-AR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+
+        const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        }[char]));
+
+        const showMessage = (html) => {
+            document.querySelector('#message').innerHTML = html;
+        };
+
+        document.querySelector('#searchForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const button = document.querySelector('#searchButton');
+            const formData = new FormData(event.target);
+
+            button.disabled = true;
+            button.textContent = 'Buscando...';
+            document.querySelector('#results').classList.add('d-none');
+            showMessage('<div class="alert alert-info">Consultando MercadoLibre API...</div>');
+
+            try {
+                const response = await fetch('/api/search', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (!response.ok || data.error) {
+                    showMessage(`<div class="alert alert-danger">${escapeHtml(data.error || 'Error en la solicitud')}</div>`);
+                    return;
+                }
+
+                currentStats = data.stats;
+                renderStats(data.stats);
+                renderRows(data.rows);
+                document.querySelector('#percentageResult').innerHTML = '';
+                document.querySelector('#results').classList.remove('d-none');
+                showMessage('');
+            } catch (error) {
+                showMessage(`<div class="alert alert-danger">Error en la solicitud: ${escapeHtml(error.message)}</div>`);
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Buscar';
+            }
+        });
+
+        function renderStats(stats) {
+            const statsNode = document.querySelector('#stats');
+            statsNode.innerHTML = Object.entries(stats).map(([key, value]) => {
+                const isCount = key.includes('Número');
+                const isPercent = key.includes('%');
+                const displayValue = isCount ? value : (isPercent ? `${formatNumber(value)}%` : formatCurrency(value));
+                return `
+                    <div class="col-md-4">
+                        <div class="metric">
+                            <span>${escapeHtml(key)}</span>
+                            <strong>${displayValue}</strong>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderRows(rows) {
+            document.querySelector('#rows').innerHTML = rows.map((row) => `
+                <tr>
+                    <td>${formatCurrency(row.precio)}</td>
+                    <td>${escapeHtml(row.moneda_original)} ${formatNumber(row.precio_original)}</td>
+                    <td>${escapeHtml(row.titulo)}</td>
+                    <td>${escapeHtml(row.ubicacion)}</td>
+                    <td>${row.url ? `<a href="${escapeHtml(row.url)}" target="_blank" rel="noopener">Ver publicación</a>` : 'No disponible'}</td>
+                </tr>
+            `).join('');
+        }
+
+        document.querySelector('#calcPercentage').addEventListener('click', async () => {
+            if (!currentStats) return;
+
+            const percentage = document.querySelector('#percentageInput').value;
+            const statType = document.querySelector('#statType').value;
+            const value = statType === 'mean'
+                ? currentStats['Precio Promedio']
+                : currentStats['Precio Mediano'];
+
+            if (!percentage || Number(percentage) <= 0) {
+                document.querySelector('#percentageResult').innerHTML = '<div class="alert alert-warning">Por favor ingresá un porcentaje válido.</div>';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('percentage', percentage);
+            formData.append('stat_type', statType);
+            formData.append('value', value);
+
+            const response = await fetch('/api/calculate_percentage', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+
+            if (!response.ok || data.error) {
+                document.querySelector('#percentageResult').innerHTML = `<div class="alert alert-danger">${escapeHtml(data.error || 'Error al calcular')}</div>`;
+                return;
+            }
+
+            const label = data.stat_type === 'mean' ? 'Promedio' : 'Mediana';
+            document.querySelector('#percentageResult').innerHTML = `<div class="alert alert-success">${formatNumber(data.percentage)}% del ${label}: ${formatCurrency(data.result)}</div>`;
+        });
+    </script>
+</body>
+</html>
