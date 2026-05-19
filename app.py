@@ -51,9 +51,19 @@ def oauth_config():
     }
 
 
+def user_oauth_enabled():
+    return os.getenv("ENABLE_USER_OAUTH", "false").lower() == "true"
+
+
 def oauth_is_configured():
+    if not user_oauth_enabled():
+        return False
     config = oauth_config()
     return all(config.values())
+
+
+def server_token_configured():
+    return bool(os.getenv("MERCADOLIBRE_ACCESS_TOKEN", "").strip())
 
 
 def callback_url():
@@ -271,10 +281,13 @@ def currency(value):
 
 @app.route("/")
 def home():
+    is_oauth_enabled = user_oauth_enabled()
     return render_template(
         "index.html",
+        user_oauth_enabled=is_oauth_enabled,
         auth_configured=oauth_is_configured(),
-        is_connected=bool(current_meli_token()),
+        server_token_configured=server_token_configured(),
+        is_connected=is_oauth_enabled and bool(current_meli_token()),
         user_name=current_user_name(),
     )
 
@@ -282,6 +295,8 @@ def home():
 @app.route("/auth/start")
 def auth_start():
     config = oauth_config()
+    if not user_oauth_enabled():
+        return redirect(url_for("home"))
     if not oauth_is_configured():
         return (
             "Faltan MERCADOLIBRE_CLIENT_ID, MERCADOLIBRE_CLIENT_SECRET o "
@@ -302,6 +317,9 @@ def auth_start():
 
 @app.route("/auth/callback")
 def auth_callback():
+    if not user_oauth_enabled():
+        return redirect(url_for("home"))
+
     if request.args.get("error"):
         return redirect(url_for("home"))
 
@@ -353,14 +371,24 @@ def search():
         modelo = request.form["modelo"].strip()
         year = request.form["anio"].strip()
         cotizacion_dolar = float(request.form["cotizacion_dolar"].strip())
-        access_token = current_meli_token() or os.getenv("MERCADOLIBRE_ACCESS_TOKEN")
+        if user_oauth_enabled():
+            access_token = current_meli_token() or os.getenv("MERCADOLIBRE_ACCESS_TOKEN")
+        else:
+            access_token = os.getenv("MERCADOLIBRE_ACCESS_TOKEN")
 
         if not year.isdigit() or len(year) != 4:
             return jsonify({"error": "Ingresá un año válido de 4 dígitos."}), 400
         if cotizacion_dolar <= 0:
             return jsonify({"error": "La cotización del dólar debe ser mayor a cero."}), 400
         if not access_token:
-            return jsonify({"error": "Conectá tu cuenta de MercadoLibre antes de buscar."}), 401
+            return jsonify(
+                {
+                    "error": (
+                        "La API de MercadoLibre no está configurada. "
+                        "Agregá MERCADOLIBRE_ACCESS_TOKEN en las variables de entorno."
+                    )
+                }
+            ), 500
 
         rows, stats = search_mercado_libre(
             marca,

@@ -13,48 +13,41 @@ python app.py
 
 Abrí `http://127.0.0.1:5001`.
 
-## Uso por otros usuarios
+## Uso por otros usuarios sin login
 
-La app está preparada para que cada usuario conecte su propia cuenta con OAuth.
-No compartas tu access token ni tu `client_secret` con los usuarios.
+Por defecto, los usuarios no tienen que conectar ni autorizar su cuenta de MercadoLibre.
+La app usa un token configurado en el servidor y descarta los resultados después de mostrarlos.
 
 Variables necesarias:
 
-- `MERCADOLIBRE_CLIENT_ID`: App ID de tu aplicación de MercadoLibre.
-- `MERCADOLIBRE_CLIENT_SECRET`: Client Secret de tu aplicación.
-- `MERCADOLIBRE_REDIRECT_URI`: URL de callback registrada en MercadoLibre.
+- `MERCADOLIBRE_ACCESS_TOKEN`: token usado por el backend para consultar la API oficial.
 - `FLASK_SECRET_KEY`: clave larga y aleatoria para firmar la sesión.
 - `SESSION_COOKIE_SECURE`: usá `true` en Vercel/HTTPS.
 
-Para desarrollo local, una redirect URI típica es:
+No subas estos valores a GitHub. Cargalos como variables de entorno en Vercel.
 
-`http://127.0.0.1:5001/auth/callback`
+## OAuth por usuario opcional
 
-Para Vercel, usá:
+Si más adelante querés que cada usuario autorice su propia cuenta, activá:
 
-`https://tu-dominio.vercel.app/auth/callback`
+- `ENABLE_USER_OAUTH=true`
+- `MERCADOLIBRE_CLIENT_ID`
+- `MERCADOLIBRE_CLIENT_SECRET`
+- `MERCADOLIBRE_REDIRECT_URI`
 
-Esa misma URL debe estar cargada en la configuración de tu app en MercadoLibre Developers.
+En ese modo, MercadoLibre mostrará una pantalla de permisos al usuario.
 
 ## Deploy en Vercel
 
 1. Subí este proyecto a GitHub.
 2. Importalo desde Vercel.
 3. Configurá las variables de entorno:
-   - `MERCADOLIBRE_CLIENT_ID`
-   - `MERCADOLIBRE_CLIENT_SECRET`
-   - `MERCADOLIBRE_REDIRECT_URI`
+   - `MERCADOLIBRE_ACCESS_TOKEN`
    - `FLASK_SECRET_KEY`
    - `SESSION_COOKIE_SECURE=true`
-4. En MercadoLibre Developers, registrá la misma redirect URI:
-   - `https://tu-dominio.vercel.app/auth/callback`
-5. Deploy.
+4. Deploy.
 
 La app usa `vercel.json` para servir Flask con `@vercel/python`.
-
-## Token de emergencia
-
-También podés usar `MERCADOLIBRE_ACCESS_TOKEN` como fallback para pruebas internas, pero no es lo recomendado para una app pública.
 
 ## Qué hace
 
